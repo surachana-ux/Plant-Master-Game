@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Plant Master - เซียนปลูกพืช</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Kanit -->
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            500: '#22c55e',
+                            600: '#16a34a',
+                            700: '#15803d',
+                            800: '#166534',
+                            900: '#14532d',
+                        },
+                        earth: {
+                            400: '#a16207',
+                            500: '#854d0e',
+                            600: '#713f12',
+                            700: '#582f0e',
+                        },
+                        sky: {
+                            400: '#38bdf8',
+                            500: '#0ea5e9',
+                        }
+                    },
+                    fontFamily: {
+                        kanit: ['Kanit', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        body {
+            font-family: 'Kanit', sans-serif;
+            background: linear-gradient(185deg, #e0f2fe 0%, #dcfce7 50%, #fef3c7 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Glassmorphism utility */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(12px);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+        }
+
+        /* Custom Bounce & Floating Animations */
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-8px) rotate(1deg); }
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1); filter: drop-shadow(0 0 5px rgba(34, 197, 94, 0.4)); }
+            50% { transform: scale(1.05); filter: drop-shadow(0 0 15px rgba(34, 197, 94, 0.8)); }
+        }
+
+        @keyframes swayLeaf {
+            0%, 100% { transform: rotate(-3deg); }
+            50% { transform: rotate(3deg); }
+        }
+
+        @keyframes rainDrop {
+            0% { transform: translateY(-20px) opacity(1); }
+            100% { transform: translateY(120px) opacity(0); }
+        }
+
+        .animate-float {
+            animation: floatSlow 3.5s ease-in-out infinite;
+        }
+
+        .animate-pulse-glow {
+            animation: pulseGlow 2s ease-in-out infinite;
+        }
+
+        .animate-sway {
+            transform-origin: bottom center;
+            animation: swayLeaf 2.5s ease-in-out infinite;
+        }
+
+        /* Canvas Overlay for Confetti */
+        #confettiCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #22c55e;
+            border-radius: 10px;
+        }
+
+        .drag-over {
+            border-color: #16a34a !important;
+            background-color: #dcfce7 !important;
+            transform: scale(1.02);
+        }
+
+        /* Plant growth visualization height transition */
+        .plant-visual {
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col min-h-screen">
+
+    <canvas id="confettiCanvas"></canvas>
+
+    <!-- Header Navigation / Game Dashboard -->
+    <header class="w-full bg-white/90 backdrop-blur-md border-b-2 border-green-200 sticky top-0 z-40 px-4 py-2 shadow-sm">
+        <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <!-- Game Title & Badge -->
+            <div class="flex items-center space-x-2">
+                <span class="text-2xl sm:text-3xl animate-bounce">🌱</span>
+                <div>
+                    <h1 class="font-bold text-lg sm:text-xl text-green-800 leading-none">Plant Master</h1>
+                    <span class="text-xs text-amber-600 font-semibold">เซียนปลูกพืช ม.ปลาย</span>
+                </div>
+            </div>
+
+            <!-- Dashboard Stats -->
+            <div id="topDashboard" class="hidden flex items-center gap-3 sm:gap-6 bg-green-50 px-3 py-1.5 rounded-full border border-green-200 text-xs sm:text-sm font-semibold">
+                <div class="flex items-center text-amber-600" title="คะแนนสะสม">
+                    <span class="mr-1">⭐</span>
+                    <span id="scoreDisplay">0</span>
+                </div>
+                <div class="flex items-center text-blue-600" title="เวลาที่ใช้">
+                    <span class="mr-1">⏱️</span>
+                    <span id="timerDisplay">00:00</span>
+                </div>
+                <div class="flex items-center text-green-700" title="ด่านปัจจุบัน">
+                    <span class="mr-1">🚩</span>
+                    <span id="stageProgressDisplay">ด่าน 1/7</span>
+                </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="flex items-center gap-2">
+                <button id="soundToggleBtn" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-full transition shadow-sm" title="เปิด/ปิดเสียง">
+                    <span id="soundIcon">🔊</span>
+                </button>
+                <button id="fullscreenBtn" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-full transition shadow-sm hidden sm:block" title="เต็มหน้าจอ">
+                    <span>🖥️</span>
+                </button>
+                <button id="restartBtn" class="p-2 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-full transition shadow-sm" title="เริ่มใหม่">
+                    <span>🔄</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-5xl w-full mx-auto p-3 sm:p-6 flex flex-col justify-center">
+
+        <!-- SCREEN: Welcome / Start Screen -->
+        <section id="screenWelcome" class="glass-card rounded-3xl p-6 sm:p-10 text-center animate-float max-w-2xl mx-auto my-auto w-full">
+            <div class="text-6xl sm:text-8xl mb-4">🌾🧑‍🌾🥦</div>
+            <h2 class="text-3xl sm:text-4xl font-extrabold text-green-800 mb-2">เกมเซียนปลูกพืช</h2>
+            <p class="text-slate-600 mb-6 text-sm sm:text-base leading-relaxed">
+                เรียนรู้ขั้นตอนการปลูกพืชอย่างถูกวิธีผ่าน 7 ภารกิจสนุกสนาน!<br>
+                สวมบทบาทเป็นเกษตรกรมือใหม่ พัฒนาฝีมือจนกลายเป็น <span class="font-bold text-green-700">Plant Master</span> 👑
+            </p>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8 text-left text-xs sm:text-sm">
+                <div class="bg-green-50 p-3 rounded-2xl border border-green-200 flex items-center space-x-2">
+                    <span class="text-2xl">🎯</span>
+                    <div>
+                        <p class="font-bold text-green-800">7 ด่านท้าทาย</p>
+                        <p class="text-slate-500">มินิเกมหลากหลาย</p>
+                    </div>
+                </div>
+                <div class="bg-amber-50 p-3 rounded-2xl border border-amber-200 flex items-center space-x-2">
+                    <span class="text-2xl">❓</span>
+                    <div>
+                        <p class="font-bold text-amber-800">คลังคำถาม 50+</p>
+                        <p class="text-slate-500">สุ่มไม่ซ้ำทุกครั้ง</p>
+                    </div>
+                </div>
+                <div class="bg-blue-50 p-3 rounded-2xl border border-blue-200 flex items-center space-x-2">
+                    <span class="text-2xl">🏆</span>
+                    <div>
+                        <p class="font-bold text-blue-800">สะสมตราเหรียญ</p>
+                        <p class="text-slate-500">ปลดล็อก Badges</p>
+                    </div>
+                </div>
+                <div class="bg-purple-50 p-3 rounded-2xl border border-purple-200 flex items-center space-x-2">
+                    <span class="text-2xl">📱</span>
+                    <div>
+                        <p class="font-bold text-purple-800">รองรับทุกอุปกรณ์</p>
+                        <p class="text-slate-500">คอมพิวเตอร์ & มือถือ</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Highscore preview -->
+            <div id="welcomeHighScore" class="mb-6 bg-amber-100/60 p-3 rounded-xl inline-block text-amber-900 font-medium text-xs sm:text-sm">
+                🏆 สถิติสูงสุดของคุณ: <span id="highScoreVal" class="font-bold text-base">0</span> คะแนน
+            </div>
+
+            <div>
+                <button id="startGameBtn" class="w-full sm:w-auto px-10 py-4 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white font-extrabold text-xl rounded-2xl shadow-xl transition transform hover:scale-105 active:scale-95 animate-pulse-glow">
+                    🎮 เริ่มต้นการเล่นเกม
+                </button>
+            </div>
+        </section>
+
+        <!-- SCREEN: Game Container (Stages 1 - 7 loaded dynamically) -->
+        <section id="screenGame" class="hidden w-full flex flex-col space-y-4">
+
+            <!-- Stage Header Progress Bar -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col gap-2">
+                <div class="flex justify-between items-center text-xs sm:text-sm font-semibold">
+                    <span id="stageTitle" class="text-green-800 text-base sm:text-lg font-bold">ด่านที่ 1: เลือกชนิดพืช</span>
+                    <button id="hintBtn" class="bg-amber-100 hover:bg-amber-200 text-amber-800 px-3 py-1 rounded-full flex items-center gap-1 text-xs transition">
+                        💡 คำใบ้ (<span id="hintCount">3</span>)
+                    </button>
+                </div>
+                <div class="w-full bg-slate-200 h-3 rounded-full overflow-hidden">
+                    <div id="stageProgressBar" class="bg-gradient-to-r from-green-400 to-emerald-600 h-full transition-all duration-500 w-1/7"></div>
+                </div>
+            </div>
+
+            <!-- Stage Content Window -->
+            <div class="glass-card rounded-3xl p-4 sm:p-8 min-h-[420px] flex flex-col justify-between relative overflow-hidden">
+                
+                <!-- STAGE 1: Plant Selection -->
+                <div id="stage1View" class="stage-view hidden flex flex-col items-center text-center space-y-4 my-auto">
+                    <div class="bg-green-100 border border-green-300 text-green-900 p-4 rounded-2xl max-w-lg w-full">
+                        <p class="text-sm font-medium">ภารกิจที่ 1:</p>
+                        <h3 id="stage1TargetText" class="text-xl sm:text-2xl font-bold text-green-700 mt-1">โปรดเลือกพืช: "ผักบุ้ง" 🥬</h3>
+                    </div>
+                    <p class="text-slate-600 text-xs sm:text-sm">แตะหรือคลิกเลือกชนิดพืชที่ถูกต้องตรงตามโจทย์สุ่ม</p>
+
+                    <div id="plantGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4 w-full max-w-3xl mt-4">
+                        <!-- Rendered via JS -->
+                    </div>
+                </div>
+
+                <!-- STAGE 2: Growth Stage Matching -->
+                <div id="stage2View" class="stage-view hidden flex flex-col items-center space-y-4 my-auto">
+                    <p class="text-center text-slate-700 text-sm sm:text-base font-semibold">
+                        ลาก (หรือคลิกเลือก) ลำดับระยะการเจริญเติบโตของพืชไปวางในช่องที่ถูกต้อง
+                    </p>
+
+                    <!-- Draggable Pool -->
+                    <div id="stage2SourcePool" class="flex flex-wrap justify-center gap-2 sm:gap-3 p-3 bg-slate-100 rounded-2xl border border-slate-200 w-full min-h-[70px] items-center">
+                        <!-- Draggable Items JS -->
+                    </div>
+
+                    <!-- Drop Target Slots -->
+                    <div id="stage2Targets" class="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-3 w-full max-w-4xl mt-2">
+                        <!-- Targets JS -->
+                    </div>
+                </div>
+
+                <!-- STAGE 3: Cultivation Steps Sequencing -->
+                <div id="stage3View" class="stage-view hidden flex flex-col items-center space-y-4 my-auto">
+                    <p class="text-center text-slate-700 text-sm sm:text-base font-semibold">
+                        เรียงลำดับ 6 ขั้นตอนการปลูกพืชที่ถูกต้อง (ลากสลับตำแหน่ง หรือใช้ปุ่มขึ้น/ลง)
+                    </p>
+
+                    <div id="stepOrderList" class="flex flex-col gap-2 w-full max-w-lg">
+                        <!-- Items JS -->
+                    </div>
+
+                    <button id="checkStage3Btn" class="mt-4 px-8 py-3 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl shadow-lg transition">
+                        ✅ ตรวจคำตอบการเรียงลำดับ
+                    </button>
+                </div>
+
+                <!-- STAGE 4: Quiz -->
+                <div id="stage4View" class="stage-view hidden flex flex-col justify-between h-full space-y-4">
+                    <div class="flex justify-between items-center text-xs sm:text-sm text-slate-600">
+                        <span id="quizCounter" class="font-bold text-green-700">ข้อที่ 1 / 10</span>
+                        <span id="quizTopicTag" class="bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-medium">หมวด: การเตรียมดิน</span>
+                    </div>
+
+                    <div class="bg-green-50/70 p-4 sm:p-6 rounded-2xl border border-green-200">
+                        <h3 id="quizQuestionText" class="text-lg sm:text-xl font-bold text-slate-800 leading-snug">
+                            คำถามจะปรากฏที่นี่...
+                        </h3>
+                    </div>
+
+                    <div id="quizOptionsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <!-- Options JS -->
+                    </div>
+                </div>
+
+                <!-- STAGE 5: Watering Mini-Game -->
+                <div id="stage5View" class="stage-view hidden flex flex-col items-center text-center space-y-3 my-auto">
+                    <div class="flex justify-between w-full max-w-lg text-sm font-bold text-slate-700">
+                        <span>⏳ เวลาเหลือ: <span id="waterTimer" class="text-blue-600">30</span> วิ</span>
+                        <span>💧 ระดับน้ำสาด: <span id="waterScore" class="text-green-600">0</span>%</span>
+                    </div>
+
+                    <!-- Plant Growth Container -->
+                    <div class="relative w-full max-w-md h-64 bg-gradient-to-b from-sky-100 to-amber-100 rounded-3xl border-2 border-emerald-300 overflow-hidden flex flex-col justify-end items-center p-4">
+                        <!-- Sun -->
+                        <div class="absolute top-4 right-4 text-4xl animate-spin-slow">☀️</div>
+                        
+                        <!-- Plant Graphic -->
+                        <div id="waterPlantVisual" class="plant-visual text-6xl sm:text-8xl transition-all duration-300 transform scale-75 origin-bottom">
+                            🌱
+                        </div>
+
+                        <!-- Soil Base -->
+                        <div class="w-full bg-amber-800 h-8 rounded-b-xl flex justify-center items-center text-amber-200 text-xs font-semibold">
+                            🟫 ดินแปลงปลูกพืช
+                        </div>
+
+                        <!-- Water drop effect layer -->
+                        <div id="waterEffectArea" class="absolute inset-0 pointer-events-none"></div>
+                    </div>
+
+                    <p class="text-xs sm:text-sm text-slate-600">
+                        👉 ลากบัวรดน้ำ 🚿 หรือแตะรดน้ำรวดเร็วเหนือต้นไม้เพื่อรดน้ำให้เจริญเติบโตเต็มร้อย!
+                    </p>
+
+                    <div id="wateringCanContainer" class="cursor-pointer touch-none p-4 bg-blue-100 hover:bg-blue-200 rounded-2xl border-2 border-blue-400 text-4xl shadow-md active:scale-90 transition">
+                        🚿 <span class="text-sm font-bold text-blue-800 block">กด/แตะรดน้ำ</span>
+                    </div>
+                </div>
+
+                <!-- STAGE 6: Pest Control Mini-Game -->
+                <div id="stage6View" class="stage-view hidden flex flex-col items-center space-y-3 my-auto">
+                    <div class="flex justify-between w-full max-w-lg text-sm font-bold text-slate-700">
+                        <span>⏳ เวลา: <span id="pestTimer" class="text-amber-600">20</span> วิ</span>
+                        <span>🐛 แมลงที่กำจัด: <span id="pestCount" class="text-red-600">0</span> ตัว</span>
+                    </div>
+
+                    <!-- Garden Playfield -->
+                    <div id="pestGardenArea" class="relative w-full max-w-xl h-72 bg-gradient-to-b from-emerald-100 to-green-200 rounded-3xl border-2 border-green-400 overflow-hidden cursor-crosshair shadow-inner">
+                        <div class="absolute inset-x-0 bottom-2 flex justify-around text-4xl opacity-80">
+                            🌿 🥦 🥬 🍅 🌽
+                        </div>
+                        <!-- Flying Pests will be rendered dynamically here -->
+                    </div>
+
+                    <p class="text-xs sm:text-sm text-slate-600">
+                        ⚠️ แตะหรือคลิกกำจัดศัตรูพืช (🐛 🦗 🪲) ที่บินมาทำลายแปลงเกษตรให้หมด!
+                    </p>
+                </div>
+
+                <!-- STAGE 7: Crop Harvesting Mini-Game -->
+                <div id="stage7View" class="stage-view hidden flex flex-col items-center space-y-4 my-auto">
+                    <div class="flex justify-between w-full max-w-lg text-sm font-bold text-slate-700">
+                        <span>🧺 เก็บเกี่ยวใส่ตะกร้า: <span id="harvestedCountText" class="text-green-700">0</span> / 8</span>
+                    </div>
+
+                    <!-- Crop Garden Grid -->
+                    <div id="cropGardenGrid" class="grid grid-cols-4 gap-3 p-4 bg-emerald-50 rounded-2xl border-2 border-emerald-300 w-full max-w-lg justify-items-center">
+                        <!-- Ripe crops JS -->
+                    </div>
+
+                    <!-- Harvest Basket Target -->
+                    <div id="harvestBasket" class="w-full max-w-md p-4 bg-amber-100 border-2 border-dashed border-amber-500 rounded-2xl flex flex-col items-center justify-center text-center transition">
+                        <div class="text-5xl">🧺</div>
+                        <p class="text-amber-900 font-bold text-sm mt-1">ตะกร้าเก็บผลผลิต</p>
+                        <p class="text-xs text-amber-700">แตะที่ผลผลิตสุกเพื่อเก็บลงตะกร้า</p>
+                    </div>
+                </div>
+
+                <!-- Feedback Toast overlay -->
+                <div id="stageFeedback" class="hidden absolute inset-0 bg-white/95 backdrop-blur-md z-30 flex flex-col items-center justify-center text-center p-6 rounded-3xl">
+                    <div id="feedbackIcon" class="text-7xl mb-3 animate-bounce">✨</div>
+                    <h3 id="feedbackTitle" class="text-2xl font-extrabold text-green-800">เยี่ยมมาก!</h3>
+                    <p id="feedbackMsg" class="text-slate-600 text-sm mt-2 max-w-md">คำอธิบายเพิ่มเติมเกี่ยวกับด่านนี้...</p>
+                    <button id="nextStageBtn" class="mt-6 px-8 py-3 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white font-bold text-lg rounded-xl shadow-lg transition transform hover:scale-105">
+                        ไปยังด่านถัดไป ➡️
+                    </button>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- SCREEN: Final Results / Certificate Screen -->
+        <section id="screenResults" class="hidden glass-card rounded-3xl p-6 sm:p-10 text-center max-w-3xl mx-auto my-auto w-full">
+            <div id="rankBadgeIcon" class="text-7xl sm:text-8xl mb-2 animate-bounce">🏆</div>
+            <h2 id="finalRankTitle" class="text-3xl sm:text-4xl font-extrabold text-green-800">Plant Master</h2>
+            <p class="text-slate-600 text-sm sm:text-base mt-1">ยินดีด้วย! คุณทำภารกิจการปลูกพืชครบถ้วนเรียบร้อยแล้ว</p>
+
+            <!-- Score Summary Dashboard -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 my-6 text-left">
+                <div class="bg-amber-50 p-3 rounded-2xl border border-amber-200">
+                    <p class="text-xs text-amber-700 font-medium">คะแนนรวม</p>
+                    <p id="resTotalScore" class="text-2xl font-extrabold text-amber-900">0</p>
+                </div>
+                <div class="bg-blue-50 p-3 rounded-2xl border border-blue-200">
+                    <p class="text-xs text-blue-700 font-medium">เวลาที่ใช้</p>
+                    <p id="resTotalTime" class="text-2xl font-extrabold text-blue-900">00:00</p>
+                </div>
+                <div class="bg-green-50 p-3 rounded-2xl border border-green-200">
+                    <p class="text-xs text-green-700 font-medium">ตอบคำถามถูกต้อง</p>
+                    <p id="resAccuracy" class="text-2xl font-extrabold text-green-900">0%</p>
+                </div>
+                <div class="bg-purple-50 p-3 rounded-2xl border border-purple-200">
+                    <p class="text-xs text-purple-700 font-medium">ดาวที่ได้รับ</p>
+                    <p id="resTotalStars" class="text-2xl font-extrabold text-purple-900">⭐⭐⭐</p>
+                </div>
+            </div>
+
+            <!-- Badges Unlocked Section -->
+            <div class="mb-6 bg-white/60 p-4 rounded-2xl border border-slate-200 text-left">
+                <h4 class="font-bold text-slate-800 text-sm mb-3 flex items-center gap-1">
+                    🏅 ตราเหรียญรางวัลที่ได้รับ (Badges)
+                </h4>
+                <div id="badgesContainer" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <!-- Badges JS -->
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row justify-center gap-3">
+                <button id="playAgainBtn" class="px-8 py-3.5 bg-green-600 hover:bg-green-700 text-white font-extrabold text-lg rounded-xl shadow-lg transition transform hover:scale-105">
+                    🎮 เล่นอีกครั้ง
+                </button>
+                <button id="shareScoreBtn" class="px-6 py-3.5 bg-amber-500 hover:bg-amber-600 text-white font-bold text-lg rounded-xl shadow-lg transition">
+                    📋 คัดลอกผลคะแนน
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="w-full text-center py-3 text-xs text-slate-500 bg-white/40 border-t border-slate-200/60 mt-auto">
+        🌱 สื่อการเรียนรู้วิชาเกษตรกรรม ระดับชั้นมัธยมศึกษา | Plant Master Interactive Game
+    </footer>
+
+    <script>
+        // Web Audio API Synthesizer (No external audio file dependencies)
+        class SoundFX {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) this.ctx = new AudioContext();
+                }
+            }
+
+            playTone(freq, type, duration, vol = 0.1) {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + duration);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) { console.error(e); }
+            }
+
+            correct() {
+                this.playTone(523.25, 'sine', 0.15, 0.15); // C5
+                setTimeout(() => this.playTone(659.25, 'sine', 0.2, 0.15), 100); // E5
+            }
+
+            wrong() {
+                this.playTone(220, 'sawtooth', 0.2, 0.2); // A3
+                setTimeout(() => this.playTone(180, 'sawtooth', 0.3, 0.2), 150);
+            }
+
+            pop() {
+                this.playTone(400 + Math.random() * 200, 'triangle', 0.08, 0.1);
+            }
+
+            water() {
+                this.playTone(300 + Math.random() * 150, 'sine', 0.05, 0.08);
+            }
+
+            stageComplete() {
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((freq, idx) => {
+                    setTimeout(() => this.playTone(freq, 'triangle', 0.25, 0.2), idx * 120);
+                });
+            }
+
+            win() {
+                const notes = [440, 554.37, 659.25, 880, 1108.73];
+                notes.forEach((freq, idx) => {
+                    setTimeout(() => this.playTone(freq, 'sine', 0.4, 0.2), idx * 150);
+                });
+            }
+        }
+
+        const sfx = new SoundFX();
+
+        const QUESTION_DATABASE = [
+            { q: "ดินชนิดใดอุ้มน้ำและธาตุอาหารได้ดีที่สุด?", opts: ["ดินทราย", "ดินเหนียว", "ดินร่วน", "ดินลูกรัง"], ans: 1, topic: "การเตรียมดิน", hint: "มีเนื้อละเอียด เม็ดดินยึดติดกันแน่น" },
+            { q: "ค่า pH ที่เหมาะสมที่สุดสำหรับดินปลูกพืชส่วนใหญ่คือเท่าใด?", opts: ["3.0 - 4.5", "6.0 - 7.0", "8.5 - 10.0", "11.0 - 12.0"], ans: 1, topic: "การเตรียมดิน", hint: "เป็นกรดอ่อนๆ ถึงเป็นกลาง" },
+            { q: "ปุ๋ยคอกจัดอยู่ในปุ๋ยประเภทใด?", opts: ["ปุ๋ยเคมี", "ปุ๋ยอินทรีย์", "ปุ๋ยอนินทรีย์", "ปุ๋ยสังเคราะห์"], ans: 1, topic: "ปุ๋ย", hint: "ได้จากมูลสัตว์เลี้ยง" },
+            { q: "ธาตุอาหารหลักของพืชที่เรียกว่า N-P-K คือธาตุใดบ้าง?", opts: ["ไนโตรเจน-ฟอสฟอรัส-โพแทสเซียม", "นิเกิล-แมกนีเซียม-แคลเซียม", "โซเดียม-ฟอสฟอรัส-โพแทสเซียม", "ไนโตรเจน-เหล็ก-สังกะสี"], ans: 0, topic: "ปุ๋ย", hint: "N คือ Nitrogen, P คือ Phosphorus, K คือ Potassium" },
+            { q: "ไนโตรเจน (N) มีหน้าที่สำคัญส่งเสริมการเติบโตส่วนใด?", opts: ["ดอกและผล", "รากพืช", "ใบและลำต้น", "เมล็ด"], ans: 2, topic: "ปุ๋ย", hint: "ช่วยให้ใบมีสีเขียวสดและเจริญเติบโตดี" },
+            { q: "ฟอสฟอรัส (P) ช่วยบำรุงส่วนใดของพืชมากที่สุด?", opts: ["ใบ", "ระบบรากและดอก", "เปลือกไม้", "สีของใบ"], ans: 1, topic: "ปุ๋ย", hint: "ช่วยให้รากแข็งแรงและเร่งการออกดอก" },
+            { q: "โพแทสเซียม (K) ช่วยเพิ่มคุณภาพพืชในด้านใด?", opts: ["เร่งกิ่งก้าน", "เพิ่มความหวานและคุณภาพผลผลิต", "เพิ่มความสูงลำต้น", "เร่งการงอกของเมล็ด"], ans: 1, topic: "ปุ๋ย", hint: "ส่งผลต่อเนื้อ คุณภาพ และผล" },
+            { q: "การพรวนดินมีประโยชน์หลักอย่างไร?", opts: ["ทำให้ดินแข็งขึ้น", "เพิ่มวัชพืช", "ทำให้ดินร่วนซุย อากาศถ่ายเทสะดวก", "ฆ่าจุลินทรีย์ดี"], ans: 2, topic: "การเตรียมดิน", hint: "ช่วยให้อากาศและน้ำซึมผ่านลงสู่รากพืชได้ดี" },
+            { q: "การย้ายต้นกล้าลงแปลงควรทำในช่วงเวลาใดดีที่สุด?", opts: ["เที่ยงวันแดดจัด", "ตอนเช้าตรู่หรือช่วงเย็น", "ตอนเที่ยงคืน", "เวลากลางวันที่มีลมแรง"], ans: 1, topic: "เมล็ดพันธุ์", hint: "เพื่อหลีกเลี่ยงแสงแดดร้อนจัดที่ทำให้ต้นกล้าเหี่ยวเฉา" },
+            { q: "วัชพืชส่งผลเสียต่อพืชหลักอย่างไร?", opts: ["ช่วยให้พืชโตเร็วขึ้น", "แย่งน้ำ ธาตุอาหาร และแสงแดด", "ช่วยป้องกันแมลง", "ทำให้ดินร่วนซุย"], ans: 1, topic: "วัชพืช", hint: "แย่งปัจจัยการเจริญเติบโตของพืชหลัก" },
+            { q: "การนำฟางข้าวมาคลุมหน้าแปลงปลูกช่วยประโยชน์ใด?", opts: ["รักษาความชุ่มชื้นและยับยั้งวัชพืช", "เร่งให้ดอกบานเร็วเกินไป", "ทำให้ดินแข็งตัว", "ไล่นก"], ans: 0, topic: "การดูแลรักษา", hint: "ช่วยลดการระเหยของน้ำในดิน" },
+            { q: "แมลงชนิดใดจัดเป็นแมลงศัตรูพืชที่กัดกินใบ?", opts: ["แมลงเต่าทอง", "หนอนกระทู้", "ผึ้ง", "แมลงปอ"], ans: 1, topic: "ศัตรูพืช", hint: "กัดกินใบพืชในระยะตัวหนอน" },
+            { q: "แมลงเต่าทองและแมลงปอมีประโยชน์อย่างไรในแปลงเกษตร?", opts: ["ช่วยกัดกินใบพืช", "ช่วยกำจัดแมลงศัตรูพืช", "วางไข่ในผลไม้", "ทำให้พืชเหี่ยว"], ans: 1, topic: "ศัตรูพืช", hint: "จัดเป็นตัวแมลงห้ำ (Predator) ศัตรูธรรมชาติ" },
+            { q: "การรดน้ำพืชเวลาใดเหมาะสมที่สุด?", opts: ["ตอนเที่ยงวันแดดจ้า", "ตอนเช้าตรู่", "ตอนดึกสนิท", "รดทุกๆ 1 ชั่วโมง"], ans: 1, topic: "การรดน้ำ", hint: "พืชพร้อมสังเคราะห์แสงและน้ำไม่ระเหยเร็วเกินไป" },
+            { q: "อาการใบพืชสีเหลืองซีดมักเกิดจากการขาดธาตุอาหารใด?", opts: ["โพแทสเซียม", "แคลเซียม", "ไนโตรเจน", "โบรอน"], ans: 2, topic: "ปุ๋ย", hint: "ธาตุ N บำรุงคลอโรฟิลล์สีเขียว" },
+            { q: "การขยายพันธุ์พืชแบบไม่ใช้เพศคือข้อใด?", opts: ["การเพาะเมล็ด", "การตอนกิ่ง", "การผสมเกสร", "การติดผล"], ans: 1, topic: "เมล็ดพันธุ์", hint: "ไม่อาศัยการผสมเกสรระหว่างเกสรตัวผู้และตัวเมีย" },
+            { q: "จอบขุด เหมาะสำหรับงานเกษตรแบบใด?", opts: ["ย่อยดินร่วน", "ขุดดินแข็งและเปิดหน้าดิน", "ตัดแต่งกิ่ง", "ตักปุ๋ย"], ans: 1, topic: "เครื่องมือเกษตร", hint: "มีน้ำหนักมาก คมจอบหนา เหมาะขุดดินแข็ง" },
+            { q: "เสียม เหมาะสำหรับใช้งานประเภทใด?", opts: ["ขุดหลุมขนาดเล็กหรือขุดพืชหัว", "คราดหญ้า", "ตัดต้นไม้ใหญ่", "รดน้ำ"], ans: 0, topic: "เครื่องมือเกษตร", hint: "หน้าแคบ เหมาะขุดหลุมเฉพาะจุด" },
+            { q: "การปลูกพืชหมุนเวียน (Crop Rotation) มีประโยชน์อย่างไร?", opts: ["ทำให้ดินเสื่อมโทรมเร็ว", "ลดการสะสมของโรคและศัตรูพืชในดิน", "เปลืองปุ๋ยมากขึ้น", "ทำให้เก็บเกี่ยวยาก"], ans: 1, topic: "เกษตรปลอดภัย", hint: "สลับชนิดพืชเพื่อตัดวงจรโรคและศัตรูพืช" },
+            { q: "พืชตระกูลถั่วมีคุณสมบัติพิเศษอย่างไรต่อดิน?", opts: ["ช่วยตรึงธาตุไนโตรเจนลงสู่ดิน", "ดูดน้ำออกจากดินจนแห้ง", "ทำให้ดินเป็นกรดจัด", "ปล่อยสารพิษ"], ans: 0, topic: "การเตรียมดิน", hint: "มีแบคทีเรียไรโซเบียมที่ปมราก" },
+            { q: "เชื้อราไตรโคเดอร์มา นำมาใช้ประโยชน์ทางเกษตรอย่างไร?", opts: ["กำจัดวัชพืช", "ควบคุมโรคพืชที่เกิดจากเชื้อรา", "ใช้แทนปุ๋ยเคมี", "เร่งดอก"], ans: 1, topic: "เกษตรปลอดภัย", hint: "เป็นเชื้อราชีวภาพกำจัดโรคพืช" },
+            { q: "น้ำหมักชีวภาพ (EM) มีบทบาทหลักอย่างไร?", opts: ["ช่วยย่อยสลายอินทรียวัตถุและปรับปรุงดิน", "ฆ่าแมลงทันที", "ทำให้พืชหยุดโต", "ใช้แทนน้ำเปล่า"], ans: 0, topic: "ปุ๋ย", hint: "ประกอบด้วยจุลินทรีย์ที่มีประโยชน์" },
+            { q: "กระบวนการสังเคราะห์ด้วยแสงของพืชต้องการสิ่งใดเป็นหลัก?", opts: ["แสงแดด น้ำ คาร์บอนไดออกไซด์", "ไนโตรเจน ออกซิเจน ไฟฟ้า", "ปุ๋ยเคมี ดินเหนียว ลม", "ความมืด น้ำปะปา"], ans: 0, topic: "แสงแดด", hint: "พืชใช้แสงสร้างน้ำตาลเป็นอาหาร" },
+            { q: "ช้อนปลูก เหมาะสำหรับใช้งานใด?", opts: ["ขุดย้ายต้นกล้าและย่อยดินกระถาง", "ขุดตอไม้ใหญ่", "คราดใบไม้", "ตัดแต่งกิ่งสูง"], ans: 0, topic: "เครื่องมือเกษตร", hint: "เครื่องมือขนาดเล็กจับกระชับมือ" },
+            { q: "การทดสอบความงอกของเมล็ดพันธุ์ทำเพื่ออะไร?", opts: ["เพื่อดูรสชาติ", "เพื่อให้ทราบเปอร์เซ็นต์ความพร้อมในการปลูก", "เพื่อฆ่าแมลง", "เพื่อเพิ่มขนาดเมล็ด"], ans: 1, topic: "เมล็ดพันธุ์", hint: "ตรวจสอบอัตราการรอดก่อนนำไปปลูกจริง" },
+            { q: "การเสียบยอดพืชมีวัตถุประสงค์เพื่ออะไร?", opts: ["เปลี่ยนสายพันธุ์ให้ต้านทานโรคและให้ผลผลิตดี", "ชะลอการเจริญเติบโต", "ทำให้พืชตายช้าลง", "เปลี่ยนสีดอก"], ans: 0, topic: "เมล็ดพันธุ์", hint: "รวมข้อดีของต้นตอและกิ่งพันธุ์ดี" },
+            { q: "เชื้อบิวเวอเรีย นำมาใช้ประโยชน์อย่างไร?", opts: ["กำจัดแมลงศัตรูพืช", "บำรุงราก", "ปรับกรดดิน", "ทำให้พืชสุกเร็ว"], ans: 0, topic: "เกษตรปลอดภัย", hint: "เป็นราบิวเวอเรียทำลายแมลงศัตรูพืช" },
+            { q: "การพูนดินโคนต้นพืชช่วยเรื่องใด?", opts: ["ค้ำยันลำต้นและส่งเสริมการเจริญของราก", "ทำให้รากขาดอากาศ", "ทำให้โคนต้นเน่า", "ไล่ยุง"], ans: 0, topic: "การดูแลรักษา", hint: "ช่วยยึดลำต้นไม่ให้ล้มเมื่อลมพัด" },
+            { q: "การปลูกพืชโดยไม่ใช้ดิน เรียกว่าอะไร?", opts: ["ไฮโดรโปนิกส์ (Hydroponics)", "กษตรกรรมไร้สาย", "พืชศาสตร์", "เพอร์มาคัลเจอร์"], ans: 0, topic: "เกษตรปลอดภัย", hint: "ปลูกในน้ำที่มีธาตุอาหารละลายอยู่" },
+            { q: "กรรไกรตัดแต่งกิ่ง ใช้สำหรับงานใด?", opts: ["ตัดขอบกระดาษ", "ตัดแต่งกิ่งไม้ขนาดเล็กและใบแห้ง", "ขุดดิน", "เกี่ยวข้าว"], ans: 1, topic: "เครื่องมือเกษตร", hint: "ออกแบบให้ตัดกิ่งไม้สดได้คมกริบ" },
+            { q: "ข้อดีของปุ๋ยเคมีคืออะไร?", opts: ["ปลดปล่อยธาตุอาหารเร็วและระบุปริมาณชัดเจน", "ปรับปรุงโครงสร้างดินให้ร่วนซุย", "ไม่มีต้นทุน", "ใช้อย่างไรดินก็ไม่เสีย"], ans: 0, topic: "ปุ๋ย", hint: "พืชดูดซึมไปใช้ได้ทันที" },
+            { q: "ข้อเสียของการใช้ปุ๋ยเคมีต่อเนื่องเป็นเวลานานคืออะไร?", opts: ["ดินแน่นแข็งและอาจเกิดกรดสะสม", "ต้นไม้โตเร็วเกินไป", "ดินร่วนซุยเกินไป", "ไม่มีข้อเสีย"], ans: 0, topic: "ปุ๋ย", hint: "ขาดอินทรียวัตถุบำรุงดิน" },
+            { q: "ระยะเวลาเก็บเกี่ยวผักบุ้งจีนหลังปลูกประมาณกี่วัน?", opts: ["20 - 25 วัน", "90 - 120 วัน", "1 ปี", "5 วัน"], ans: 0, topic: "การเก็บเกี่ยว", hint: "เป็นผักอายุสั้น เติบโตเร็วมาก" },
+            { q: "สารสกัดจากสมุนไพรใดนิยมนำมาใช้ไล่แมลงศัตรูพืช?", opts: ["สะเดา", "มะพร้าว", "กล้วย", "มะละกอ"], ans: 0, topic: "เกษตรปลอดภัย", hint: "มีรสขม ยับยั้งการย่อยอาหารของแมลง" },
+            { q: "การตัดแต่งใบแก่ด้านล่างของพืชออกช่วยประโยชน์ใด?", opts: ["ลดการสะสมของโรคและช่วยให้อากาศถ่ายเท", "ทำให้พืชสังเคราะห์แสงไม่ได้", "ทำให้พืชตาย", "เพิ่มน้ำหนักใบ"], ans: 0, topic: "การดูแลรักษา", hint: "ใบแก่อยู่ใกล้ดินมักเป็นแหล่งเชื้อโรค" },
+            { q: "พืชชนิดใดต้องการแสงแดดจัดตลอดทั้งวัน?", opts: ["ข้าวและข้าวโพด", "เฟิร์น", "พลูด้าน", "มอสส์"], ans: 0, topic: "แสงแดด", hint: "พืชไร่และพืชเศรษฐกิจหลัก" },
+            { q: "หลักการสำคัญของระบบเกษตรปลอดภัย (GAP) คืออะไร?", opts: ["ลดและควบคุมการใช้สารเคมี ปลอดภัยต่อผู้บริโภค", "ฉีดพ่นสารเคมีทุกวัน", "ปลูกพืชในห้องมืด", "ห้ามใช้ปุ๋ยทุกชนิด"], ans: 0, topic: "เกษตรปลอดภัย", hint: "Good Agricultural Practices" },
+            { q: "การให้น้ำระบบดริป (Drip Irrigation) มีข้อดีอย่างไร?", opts: ["ประหยัดน้ำและส่งน้ำตรงถึงรากพืช", "สิ้นเปลืองน้ำมากที่สุด", "ทำให้เกิดน้ำท่วมขัง", "ใช้ได้เฉพาะฤดูฝน"], ans: 0, topic: "การรดน้ำ", hint: "หยดน้ำช้าๆ ลงที่โคนต้น" },
+            { q: "ไส้เดือนดิน มีประโยชน์ต่อระบบนิเวศดินอย่างไร?", opts: ["ช่วยพรวนดินและถ่ายมูลเป็นปุ๋ย", "กัดกินรากพืชจนตาย", "ทำให้ดินแข็งแน่น", "ดูดความชื้นหมดดิน"], ans: 0, topic: "การเตรียมดิน", hint: "วิศวกรแห่งระบบนิเวศดิน" },
+            { q: "ช่วงเวลาที่เหมาะสมในการพ่นสารชีวพันธุ์กำจัดศัตรูพืชคือเวลาใด?", opts: ["ช่วงเย็นที่แดดอ่อน", "เที่ยงวันแดดจัด", "ขณะฝนตกหนัก", "ตอนเช้าแดดแรง"], ans: 0, topic: "เกษตรปลอดภัย", hint: "จุลินทรีย์ชีวภาพไม่ถูกแสง UV ทำลาย" },
+            { q: "การห่อผลไม้ (เช่น ฝรั่ง มะม่วง) มีประโยชน์หลักอย่างไร?", opts: ["ป้องกันแมลงวันทองและทำให้ผิวผลไม้สวย", "ทำให้ผลไม้เร่งสุกเน่า", "เพิ่มน้ำหนักเปลือก", "บังแสงแดดไม่ให้สังเคราะห์แสง"], ans: 0, topic: "การดูแลรักษา", hint: "ป้องกันแมลงศัตรูพืชมาวางไข่" },
+            { q: "เมล็ดพันธุ์ F1 Hybrid มีลักษณะเด่นอย่างไร?", opts: ["เป็นลูกผสมที่มีความต้านทานและผลผลิตสูง", "ปลูกแล้วไม่โต", "ราคาถูกที่สุด", "เก็บเมล็ดทำพันธุ์ต่อได้เรื่อยๆ"], ans: 0, topic: "เมล็ดพันธุ์", hint: "ลูกผสมรุ่นที่ 1 มีความแข็งแรงเด่น" },
+            { q: "การคัดขนาดและคุณภาพผลผลิตก่อนจำหน่าย เรียกว่าอะไร?", opts: ["การเกรด (Grading)", "การหมัก", "การควบแน่น", "การตอน"], ans: 0, topic: "การเก็บเกี่ยว", hint: "แยกขนาด สด สมบูรณ์ เพื่อเพิ่มมูลค่า" },
+            { q: "การหมักปุ๋ยสมบูรณ์สังเกตได้จากลักษณะใด?", opts: ["กองปุ๋ยเย็นลงเท่าอุณหภูมิห้องและไม่มีกลิ่นเหม็น", "มีความร้อนสูงมากและกลิ่นเหม็นจัด", "มีน้ำไหลตลอดเวลา", "มีสีขาวล้วน"], ans: 0, topic: "ปุ๋ย", hint: "กระบวนการย่อยสลายเสร็จสิ้นแล้ว" },
+            { q: "สารจับใบ มีหน้าที่อย่างไรในการผสมสารพ่นพืช?", opts: ["ช่วยให้สารละลายเกาะติดและกระจายบนผิวใบได้ดีขึ้น", "เร่งให้พืชโตขึ้น 2 เท่า", "เปลี่ยนสีใบพืช", "กำจัดวัชพืช"], ans: 0, topic: "เกษตรปลอดภัย", hint: "ลดแรงดันไขนวลบนใบพืช" },
+            { q: "โครงสร้างดินร่วน ประกอบด้วยองค์ประกอบใดในสัดส่วนที่เหมาะสม?", opts: ["ทราย ดินเหนียว และอินทรียวัตถุ", "หินกรวดและปูนซีเมนต์", "น้ำมันและขี้เถ้า", "พลาสติกและดินทราย"], ans: 0, topic: "การเตรียมดิน", hint: "ส่วนผสมพอเหมาะ อุ้มน้ำและระบายอากาศดี" },
+            { q: "การปลูกพืชแซม (Intercropping) คืออะไร?", opts: ["การปลูกพืชต่างชนิดร่วมในแปลงเดียวกัน", "การปลูกพืชชนิดเดียวทั้งฟาร์ม", "การทิ้งแปลงว่างเปล่า", "การปลูกพืชในตู้เย็น"], ans: 0, topic: "เกษตรปลอดภัย", hint: "ช่วยลดความเสี่ยงและเพิ่มรายได้" },
+            { q: "คราด มีหน้าที่ใช้งานอย่างไรในแปลงเกษตร?", opts: ["เก็บเศษหญ้าและกวาดปรับหน้าดินให้เรียบ", "ขุดหลุมลึก", "ตัดกิ่งไม้ใหญ่", "พ่นน้ำ"], ans: 0, topic: "เครื่องมือเกษตร", hint: "มีซี่เหล็กเรียงกันเป็นแถว" },
+            { q: "เมื่อพบพืชที่เป็นโรคระบาดร้ายแรงในแปลง ควรปฏิบัติอย่างไร?", opts: ["ถอนทำลายและเผานอกแปลงเพื่อป้องกันการแพร่ระบาด", "ปล่อยทิ้งไว้", "รดน้ำเพิ่มมากๆ", "ใส่ปุ๋ยเคมีซ้ำ"], ans: 0, topic: "ศัตรูพืช", hint: "กำจัดแหล่งเชื้อเพื่อปกป้องพืชต้นอื่น" },
+            { q: "ระยะการดัดและเด็ดยอดพืช (Pinching) มีวัตถุประสงค์เพื่ออะไร?", opts: ["กระตุ้นให้เกิดการแตกกิ่งข้างมากขึ้น", "ทำให้พืชหยุดโต", "เร่งให้รากเน่า", "ทำให้พืชล้ม"], ans: 0, topic: "การดูแลรักษา", hint: "ชะลอยอดด่านบน ส่งเสริมทรงพุ่ม" }
+        ];
+
+        const PLANTS = [
+            { id: 'rice', name: 'ข้าว', emoji: '🌾', category: 'พืชไร่' },
+            { id: 'corn', name: 'ข้าวโพด', emoji: '🌽', category: 'พืชไร่' },
+            { id: 'water_spinach', name: 'ผักบุ้ง', emoji: '🥬', category: 'ผักใบ' },
+            { id: 'chinese_cabbage', name: 'ผักกาด', emoji: '🥬', category: 'ผักใบ' },
+            { id: 'kale', name: 'คะน้า', emoji: '🥦', category: 'ผักใบ' },
+            { id: 'tomato', name: 'มะเขือเทศ', emoji: '🍅', category: 'ผักผล' },
+            { id: 'cucumber', name: 'แตงกวา', emoji: '🥒', category: 'ผักผล' },
+            { id: 'chili', name: 'พริก', emoji: '🌶️', category: 'ผักผล' },
+            { id: 'yardlong_bean', name: 'ถั่วฝักยาว', emoji: '🫛', category: 'ผักฝัก' },
+            { id: 'papaya', name: 'มะละกอ', emoji: '🥭', category: 'ไม้ผล' }
+        ];
+
+        const CULTIVATION_STEPS = [
+            { id: 'soil', title: '1. เตรียมดิน', emoji: '🟫' },
+            { id: 'seed', title: '2. หว่านเมล็ด/ปลูก', emoji: '🌱' },
+            { id: 'water', title: '3. รดน้ำ', emoji: '💧' },
+            { id: 'fertilize', title: '4. ใส่ปุ๋ย', emoji: '🧪' },
+            { id: 'weed', title: '5. กำจัดวัชพืช/ศัตรูพืช', emoji: '✂️' },
+            { id: 'harvest', title: '6. เก็บเกี่ยว', emoji: '🧺' }
+        ];
+
+        const GROWTH_STAGES = [
+            { id: 's1', label: 'เมล็ดพันธุ์', emoji: '🫘' },
+            { id: 's2', label: 'ต้นกล้า', emoji: '🌱' },
+            { id: 's3', label: 'ต้นโตเต็มที่', emoji: '🌿' },
+            { id: 's4', label: 'ออกดอก', emoji: '🌸' },
+            { id: 's5', label: 'ออกผลผลิต', emoji: '🍎' }
+        ];
+
+        class PlantMasterGame {
+            constructor() {
+                this.score = 0;
+                this.currentStage = 1;
+                this.hintsLeft = 3;
+                this.timeSeconds = 0;
+                this.timerInterval = null;
+                this.selectedPlant = null;
+                this.quizIndex = 0;
+                this.quizQuestions = [];
+                this.quizCorrectCount = 0;
+                this.stageStars = [0, 0, 0, 0, 0, 0, 0];
+                
+                // Mini-games states
+                this.waterLevel = 0;
+                this.waterTimerInt = null;
+                this.pestsDefeated = 0;
+                this.pestTimerInt = null;
+                this.harvestedCount = 0;
+
+                this.initDOM();
+                this.bindEvents();
+                this.loadHighScore();
+            }
+
+            initDOM() {
+                this.screens = {
+                    welcome: document.getElementById('screenWelcome'),
+                    game: document.getElementById('screenGame'),
+                    results: document.getElementById('screenResults')
+                };
+
+                this.stageViews = {
+                    s1: document.getElementById('stage1View'),
+                    s2: document.getElementById('stage2View'),
+                    s3: document.getElementById('stage3View'),
+                    s4: document.getElementById('stage4View'),
+                    s5: document.getElementById('stage5View'),
+                    s6: document.getElementById('stage6View'),
+                    s7: document.getElementById('stage7View')
+                };
+
+                this.ui = {
+                    score: document.getElementById('scoreDisplay'),
+                    timer: document.getElementById('timerDisplay'),
+                    stageProgress: document.getElementById('stageProgressDisplay'),
+                    progressBar: document.getElementById('stageProgressBar'),
+                    stageTitle: document.getElementById('stageTitle'),
+                    hintCount: document.getElementById('hintCount'),
+                    feedback: document.getElementById('stageFeedback'),
+                    feedbackTitle: document.getElementById('feedbackTitle'),
+                    feedbackMsg: document.getElementById('feedbackMsg'),
+                    feedbackIcon: document.getElementById('feedbackIcon')
+                };
+            }
+
+            bindEvents() {
+                document.getElementById('startGameBtn').addEventListener('click', () => this.startGame());
+                document.getElementById('restartBtn').addEventListener('click', () => this.confirmRestart());
+                document.getElementById('playAgainBtn').addEventListener('click', () => this.startGame());
+                document.getElementById('soundToggleBtn').addEventListener('click', () => this.toggleSound());
+                document.getElementById('fullscreenBtn').addEventListener('click', () => this.toggleFullscreen());
+                document.getElementById('hintBtn').addEventListener('click', () => this.useHint());
+                document.getElementById('nextStageBtn').addEventListener('click', () => this.advanceStage());
+                document.getElementById('checkStage3Btn').addEventListener('click', () => this.checkStage3());
+                document.getElementById('shareScoreBtn').addEventListener('click', () => this.copyScore());
+
+                // Stage 5 interactive click/touch watering
+                const waterCan = document.getElementById('wateringCanContainer');
+                waterCan.addEventListener('pointerdown', () => this.handleWateringAction());
+            }
+
+            loadHighScore() {
+                const hs = localStorage.getItem('plant_master_highscore') || 0;
+                document.getElementById('highScoreVal').innerText = hs;
+            }
+
+            saveHighScore() {
+                const hs = localStorage.getItem('plant_master_highscore') || 0;
+                if (this.score > parseInt(hs)) {
+                    localStorage.setItem('plant_master_highscore', this.score);
+                }
+            }
+
+            toggleSound() {
+                sfx.enabled = !sfx.enabled;
+                document.getElementById('soundIcon').innerText = sfx.enabled ? '🔊' : '🔇';
+            }
+
+            toggleFullscreen() {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(err => console.log(err));
+                } else {
+                    document.exitFullscreen().catch(err => console.log(err));
+                }
+            }
+
+            startTimer() {
+                clearInterval(this.timerInterval);
+                this.timeSeconds = 0;
+                this.timerInterval = setInterval(() => {
+                    this.timeSeconds++;
+                    const mins = Math.floor(this.timeSeconds / 60).toString().padStart(2, '0');
+                    const secs = (this.timeSeconds % 60).toString().padStart(2, '0');
+                    this.ui.timer.innerText = `${mins}:${secs}`;
+                }, 1000);
+            }
+
+            stopTimer() {
+                clearInterval(this.timerInterval);
+            }
+
+            addScore(pts) {
+                this.score += pts;
+                this.ui.score.innerText = this.score;
+            }
+
+            showScreen(screenName) {
+                Object.keys(this.screens).forEach(key => {
+                    this.screens[key].classList.add('hidden');
+                });
+                this.screens[screenName].classList.remove('hidden');
+                
+                if (screenName === 'game') {
+                    document.getElementById('topDashboard').classList.remove('hidden');
+                } else {
+                    document.getElementById('topDashboard').classList.add('hidden');
+                }
+            }
+
+            confirmRestart() {
+                if (confirm("คุณต้องการเริ่มต้นเล่นเกมใหม่ใช่หรือไม่?")) {
+                    this.startGame();
+                }
+            }
+
+            startGame() {
+                this.score = 0;
+                this.currentStage = 1;
+                this.hintsLeft = 3;
+                this.quizCorrectCount = 0;
+                this.stageStars = [0, 0, 0, 0, 0, 0, 0];
+                this.ui.score.innerText = '0';
+                this.ui.hintCount.innerText = '3';
+                
+                // Shuffle Quiz database for 10 unique questions
+                this.quizQuestions = [...QUESTION_DATABASE].sort(() => 0.5 - Math.random()).slice(0, 10);
+
+                this.showScreen('game');
+                this.startTimer();
+                this.loadStage(1);
+            }
+
+            loadStage(stageNum) {
+                this.currentStage = stageNum;
+                this.ui.stageProgress.innerText = `ด่าน ${stageNum}/7`;
+                this.ui.progressBar.style.width = `${(stageNum / 7) * 100}%`;
+                this.ui.feedback.classList.add('hidden');
+
+                // Hide all stage views
+                Object.keys(this.stageViews).forEach(key => this.stageViews[key].classList.add('hidden'));
+
+                switch (stageNum) {
+                    case 1:
+                        this.ui.stageTitle.innerText = "ด่านที่ 1: เลือกชนิดพืชที่กำหนด";
+                        this.setupStage1();
+                        break;
+                    case 2:
+                        this.ui.stageTitle.innerText = "ด่านที่ 2: จับคู่ระยะการเติบโต";
+                        this.setupStage2();
+                        break;
+                    case 3:
+                        this.ui.stageTitle.innerText = "ด่านที่ 3: เรียงลำดับขั้นตอนปลูกพืช";
+                        this.setupStage3();
+                        break;
+                    case 4:
+                        this.ui.stageTitle.innerText = "ด่านที่ 4: แบบทดสอบรอบรู้เกษตร (10 ข้อ)";
+                        this.setupStage4();
+                        break;
+                    case 5:
+                        this.ui.stageTitle.innerText = "ด่านที่ 5: มินิเกมรดน้ำดูแลพืช";
+                        this.setupStage5();
+                        break;
+                    case 6:
+                        this.ui.stageTitle.innerText = "ด่านที่ 6: มินิเกมปราบศัตรูพืช";
+                        this.setupStage6();
+                        break;
+                    case 7:
+                        this.ui.stageTitle.innerText = "ด่านที่ 7: มินิเกมเก็บเกี่ยวผลผลิต";
+                        this.setupStage7();
+                        break;
+                }
+
+                this.stageViews[`s${stageNum}`].classList.remove('hidden');
+            }
+
+            showFeedback(title, msg, icon = '🎉', pointsGained = 20) {
+                sfx.stageComplete();
+                this.addScore(pointsGained);
+                this.stageStars[this.currentStage - 1] = 3;
+
+                this.ui.feedbackTitle.innerText = title;
+                this.ui.feedbackMsg.innerText = msg;
+                this.ui.feedbackIcon.innerText = icon;
+                this.ui.feedback.classList.remove('hidden');
+
+                if (this.currentStage === 7) {
+                    document.getElementById('nextStageBtn').innerText = "🏆 สรุปผลการเล่น";
+                } else {
+                    document.getElementById('nextStageBtn').innerText = "ไปยังด่านถัดไป ➡️";
+                }
+            }
+
+            advanceStage() {
+                if (this.currentStage < 7) {
+                    this.loadStage(this.currentStage + 1);
+                } else {
+                    this.finishGame();
+                }
+            }
+
+            setupStage1() {
+                // Random target plant
+                this.selectedPlant = PLANTS[Math.floor(Math.random() * PLANTS.length)];
+                document.getElementById('stage1TargetText').innerText = `โปรดเลือกพืช: "${this.selectedPlant.name}" ${this.selectedPlant.emoji}`;
+
+                const grid = document.getElementById('plantGrid');
+                grid.innerHTML = '';
+
+                // Shuffle plants list for options
+                const shuffledPlants = [...PLANTS].sort(() => 0.5 - Math.random());
+
+                shuffledPlants.forEach(plant => {
+                    const btn = document.createElement('button');
+                    btn.className = "p-4 bg-white hover:bg-green-50 border-2 border-slate-200 hover:border-green-400 rounded-2xl flex flex-col items-center justify-center transition shadow-sm active:scale-95";
+                    btn.innerHTML = `<span class="text-4xl mb-1">${plant.emoji}</span><span class="font-bold text-slate-800 text-sm">${plant.name}</span>`;
+                    btn.onclick = () => {
+                        if (plant.id === this.selectedPlant.id) {
+                            sfx.correct();
+                            this.showFeedback("เลือกพืชถูกต้อง! ✓", `คุณเลือก "${plant.name}" เข้าสู่แปลงเกษตรแล้วเรียบร้อย!`, "🌱", 20);
+                        } else {
+                            sfx.wrong();
+                            btn.classList.add('border-red-400', 'bg-red-50');
+                        }
+                    };
+                    grid.appendChild(btn);
+                });
+            }
+
+            setupStage2() {
+                const pool = document.getElementById('stage2SourcePool');
+                const targets = document.getElementById('stage2Targets');
+                pool.innerHTML = '';
+                targets.innerHTML = '';
+
+                let matchedCount = 0;
+                const shuffledStages = [...GROWTH_STAGES].sort(() => 0.5 - Math.random());
+
+                // Source Items
+                shuffledStages.forEach(st => {
+                    const el = document.createElement('div');
+                    el.className = "px-4 py-2 bg-white border-2 border-green-300 rounded-xl font-bold text-green-900 cursor-grab shadow-sm flex items-center gap-2 touch-none";
+                    el.innerHTML = `<span>${st.emoji}</span> <span>${st.label}</span>`;
+                    el.draggable = true;
+                    el.dataset.id = st.id;
+
+                    el.ondragstart = (e) => e.dataTransfer.setData('text/plain', st.id);
+                    pool.appendChild(el);
+                });
+
+                // Targets
+                GROWTH_STAGES.forEach((st, idx) => {
+                    const slot = document.createElement('div');
+                    slot.className = "h-28 bg-white/80 border-2 border-dashed border-slate-300 rounded-2xl flex flex-col items-center justify-center p-2 text-center transition";
+                    slot.innerHTML = `<span class="text-xs text-slate-400 font-bold mb-1">ระยะที่ ${idx + 1}</span><div class="target-slot text-slate-300 text-sm">ลากมาวางที่นี่</div>`;
+                    slot.dataset.expected = st.id;
+
+                    slot.ondragover = (e) => { e.preventDefault(); slot.classList.add('drag-over'); };
+                    slot.ondragleave = () => slot.classList.remove('drag-over');
+                    slot.ondrop = (e) => {
+                        e.preventDefault();
+                        slot.classList.remove('drag-over');
+                        const droppedId = e.dataTransfer.getData('text/plain');
+
+                        if (droppedId === st.id) {
+                            sfx.correct();
+                            const draggedEl = pool.querySelector(`[data-id="${droppedId}"]`);
+                            if (draggedEl) draggedEl.remove();
+
+                            slot.className = "h-28 bg-green-100 border-2 border-green-500 rounded-2xl flex flex-col items-center justify-center p-2 text-center";
+                            slot.innerHTML = `<span class="text-3xl">${st.emoji}</span><span class="font-bold text-green-900 text-xs mt-1">${st.label}</span>`;
+                            matchedCount++;
+
+                            if (matchedCount === GROWTH_STAGES.length) {
+                                this.showFeedback("จับคู่ถูกต้องครบถ้วน! 🎉", "ต้นไม้ของคุณเจริญเติบโตทีละระยะอย่างสมบูรณ์แบบ!", "🌿", 25);
+                            }
+                        } else {
+                            sfx.wrong();
+                        }
+                    };
+
+                    targets.appendChild(slot);
+                });
+            }
+
+            setupStage3() {
+                const list = document.getElementById('stepOrderList');
+                list.innerHTML = '';
+
+                // Shuffle steps
+                this.currentOrderedSteps = [...CULTIVATION_STEPS].sort(() => 0.5 - Math.random());
+                this.renderStepList();
+            }
+
+            renderStepList() {
+                const list = document.getElementById('stepOrderList');
+                list.innerHTML = '';
+
+                this.currentOrderedSteps.forEach((step, idx) => {
+                    const row = document.createElement('div');
+                    row.className = "p-3 bg-white border border-slate-200 rounded-xl flex items-center justify-between shadow-sm";
+                    row.innerHTML = `
+                        <div class="flex items-center space-x-3">
+                            <span class="text-2xl">${step.emoji}</span>
+                            <span class="font-bold text-slate-800 text-sm sm:text-base">${step.title}</span>
+                        </div>
+                        <div class="flex items-center space-x-1">
+                            <button onclick="window.game.moveStep(${idx}, -1)" class="p-1 bg-slate-100 hover:bg-slate-200 rounded text-xs font-bold ${idx === 0 ? 'opacity-30' : ''}">⬆️</button>
+                            <button onclick="window.game.moveStep(${idx}, 1)" class="p-1 bg-slate-100 hover:bg-slate-200 rounded text-xs font-bold ${idx === this.currentOrderedSteps.length - 1 ? 'opacity-30' : ''}">⬇️</button>
+                        </div>
+                    `;
+                    list.appendChild(row);
+                });
+            }
+
+            moveStep(idx, dir) {
+                const targetIdx = idx + dir;
+                if (targetIdx < 0 || targetIdx >= this.currentOrderedSteps.length) return;
+                
+                const temp = this.currentOrderedSteps[idx];
+                this.currentOrderedSteps[idx] = this.currentOrderedSteps[targetIdx];
+                this.currentOrderedSteps[targetIdx] = temp;
+                sfx.pop();
+                this.renderStepList();
+            }
+
+            checkStage3() {
+                const isCorrect = this.currentOrderedSteps.every((st, idx) => st.id === CULTIVATION_STEPS[idx].id);
+                if (isCorrect) {
+                    sfx.correct();
+                    this.showFeedback("ลำดับถูกต้อง! 🌾", "การเตรียมดิน → หว่านเมล็ด → รดน้ำ → ใส่ปุ๋ย → กำจัดวัชพืช → เก็บเกี่ยว!", "🌽", 30);
+                } else {
+                    sfx.wrong();
+                    alert("ลำดับยังไม่ถูกต้อง ลองตรวจสอบขั้นตอนใหม่อีกครั้ง!");
+                }
+            }
+
+            setupStage4() {
+                this.quizIndex = 0;
+                this.renderQuizQuestion();
+            }
+
+            renderQuizQuestion() {
+                const q = this.quizQuestions[this.quizIndex];
+                document.getElementById('quizCounter').innerText = `ข้อที่ ${this.quizIndex + 1} / 10`;
+                document.getElementById('quizTopicTag').innerText = `หมวด: ${q.topic}`;
+                document.getElementById('quizQuestionText').innerText = q.q;
+
+                const grid = document.getElementById('quizOptionsGrid');
+                grid.innerHTML = '';
+
+                q.opts.forEach((optText, optIdx) => {
+                    const btn = document.createElement('button');
+                    btn.className = "p-4 bg-white hover:bg-green-50 border-2 border-slate-200 hover:border-green-500 rounded-2xl text-left font-semibold text-slate-800 text-sm sm:text-base transition shadow-sm active:scale-98 flex items-center justify-between";
+                    btn.innerHTML = `<span>${optText}</span><span class="text-xs text-slate-300 font-bold">ข้อ ${optIdx + 1}</span>`;
+
+                    btn.onclick = () => {
+                        if (optIdx === q.ans) {
+                            sfx.correct();
+                            btn.classList.add('bg-green-100', 'border-green-500', 'text-green-900');
+                            this.addScore(10);
+                            this.quizCorrectCount++;
+                        } else {
+                            sfx.wrong();
+                            btn.classList.add('bg-red-100', 'border-red-400', 'text-red-900');
+                        }
+
+                        // Disable options briefly then load next quiz question
+                        const allBtns = grid.querySelectorAll('button');
+                        allBtns.forEach(b => b.disabled = true);
+
+                        setTimeout(() => {
+                            this.quizIndex++;
+                            if (this.quizIndex < 10) {
+                                this.renderQuizQuestion();
+                            } else {
+                                this.showFeedback("ผ่านแบบทดสอบแล้ว! 📝", `คุณตอบถูก ${this.quizCorrectCount} จาก 10 ข้อ เก่งมาก!`, "🎓", 20);
+                            }
+                        }, 800);
+                    };
+
+                    grid.appendChild(btn);
+                });
+            }
+
+            setupStage5() {
+                this.waterLevel = 0;
+                let timer = 30;
+                document.getElementById('waterScore').innerText = '0';
+                document.getElementById('waterTimer').innerText = timer;
+
+                clearInterval(this.waterTimerInt);
+                this.waterTimerInt = setInterval(() => {
+                    timer--;
+                    document.getElementById('waterTimer').innerText = timer;
+
+                    if (timer <= 0) {
+                        clearInterval(this.waterTimerInt);
+                        if (this.waterLevel >= 80) {
+                            this.showFeedback("ต้นไม้ได้รับน้ำชุ่มฉ่ำ! 💧", "การรดน้ำอย่างพอเหมาะช่วยให้ต้นไม้เจริญเติบโตเขียวชอุ่ม!", "🥦", 25);
+                        } else {
+                            this.showFeedback("หมดเวลาแล้ว!", `คุณรดน้ำไปได้ ${this.waterLevel}% พยายามรดน้ำให้เต็มร้อยในครั้งถัดไป!`, "🚿", 10);
+                        }
+                    }
+                }, 1000);
+            }
+
+            handleWateringAction() {
+                if (this.currentStage !== 5) return;
+                sfx.water();
+                this.waterLevel = Math.min(100, this.waterLevel + 5);
+                document.getElementById('waterScore').innerText = this.waterLevel;
+
+                const plant = document.getElementById('waterPlantVisual');
+                const scale = 0.75 + (this.waterLevel / 100) * 0.75;
+                plant.style.transform = `scale(${scale})`;
+
+                if (this.waterLevel >= 50) plant.innerText = '🌿';
+                if (this.waterLevel >= 90) plant.innerText = '🌳';
+
+                // Spawn drop particle effect
+                const area = document.getElementById('waterEffectArea');
+                const drop = document.createElement('div');
+                drop.className = "absolute text-2xl animate-bounce pointer-events-none";
+                drop.style.left = `${20 + Math.random() * 60}%`;
+                drop.style.top = `${10 + Math.random() * 40}%`;
+                drop.innerText = '💧';
+                area.appendChild(drop);
+                setTimeout(() => drop.remove(), 600);
+            }
+
+            setupStage6() {
+                this.pestsDefeated = 0;
+                let timer = 20;
+                document.getElementById('pestCount').innerText = '0';
+                document.getElementById('pestTimer').innerText = timer;
+
+                const garden = document.getElementById('pestGardenArea');
+                // Clear existing pests except background flora
+                const pests = garden.querySelectorAll('.pest-item');
+                pests.forEach(p => p.remove());
+
+                // Spawn initial pests
+                const spawnPest = () => {
+                    if (this.currentStage !== 6) return;
+                    const pestTypes = ['🐛', '🦗', '🪲', '🐌'];
+                    const pest = document.createElement('div');
+                    pest.className = "pest-item absolute text-4xl cursor-pointer transition transform hover:scale-125 select-none animate-bounce";
+                    pest.style.left = `${10 + Math.random() * 80}%`;
+                    pest.style.top = `${10 + Math.random() * 70}%`;
+                    pest.innerText = pestTypes[Math.floor(Math.random() * pestTypes.length)];
+
+                    pest.onclick = () => {
+                        sfx.pop();
+                        this.pestsDefeated++;
+                        this.addScore(5);
+                        document.getElementById('pestCount').innerText = this.pestsDefeated;
+                        pest.innerText = '💥';
+                        setTimeout(() => pest.remove(), 200);
+                    };
+
+                    garden.appendChild(pest);
+                };
+
+                // Spawn initial 4 pests
+                for(let i = 0; i < 4; i++) spawnPest();
+
+                clearInterval(this.pestTimerInt);
+                this.pestTimerInt = setInterval(() => {
+                    timer--;
+                    document.getElementById('pestTimer').innerText = timer;
+
+                    if (Math.random() > 0.3) spawnPest();
+
+                    if (timer <= 0) {
+                        clearInterval(this.pestTimerInt);
+                        this.showFeedback("กำจัดศัตรูพืชสำเร็จ! 🛡️", `คุณปราบแมลงได้ทั้งหมด ${this.pestsDefeated} ตัว แปลงเกษตรปลอดภัยแล้ว!`, "✨", 25);
+                    }
+                }, 1000);
+            }
+
+            setupStage7() {
+                this.harvestedCount = 0;
+                document.getElementById('harvestedCountText').innerText = '0';
+
+                const grid = document.getElementById('cropGardenGrid');
+                grid.innerHTML = '';
+
+                const harvestItems = ['🥒', '🍅', '🌽', '🌶️', '🥬', '🥭', '🫛', '🥦'];
+
+                harvestItems.forEach(cropEmoji => {
+                    const box = document.createElement('div');
+                    box.className = "w-16 h-16 sm:w-20 sm:h-20 bg-white border-2 border-emerald-300 rounded-2xl flex items-center justify-center text-3xl sm:text-4xl cursor-pointer hover:border-emerald-500 hover:scale-110 active:scale-90 transition shadow-sm";
+                    box.innerText = cropEmoji;
+
+                    box.onclick = () => {
+                        if (box.dataset.harvested) return;
+                        box.dataset.harvested = "true";
+                        sfx.pop();
+                        this.harvestedCount++;
+                        document.getElementById('harvestedCountText').innerText = this.harvestedCount;
+                        box.className = "w-16 h-16 sm:w-20 sm:h-20 bg-slate-100 border-2 border-dashed border-slate-300 rounded-2xl flex items-center justify-center text-slate-300 text-xl";
+                        box.innerText = '✔️';
+
+                        if (this.harvestedCount === harvestItems.length) {
+                            this.showFeedback("เก็บเกี่ยวผลผลิตครบถ้วน! 🧺", "ยินดีด้วย! คุณเก็บเกี่ยวผลผลิตทั้งหมดลงตะกร้าพร้อมจำหน่ายแล้ว!", "👑", 30);
+                        }
+                    };
+
+                    grid.appendChild(box);
+                });
+            }
+
+            useHint() {
+                if (this.hintsLeft <= 0) {
+                    alert("คุณใช้คำใบ้หมดแล้ว!");
+                    return;
+                }
+
+                this.hintsLeft--;
+                this.ui.hintCount.innerText = this.hintsLeft;
+
+                if (this.currentStage === 4) {
+                    const q = this.quizQuestions[this.quizIndex];
+                    alert(`💡 คำใบ้: ${q.hint}`);
+                } else if (this.currentStage === 3) {
+                    alert("💡 คำใบ้: เริ่มต้นด้วยการเตรียมดิน → หว่านเมล็ด แล้วจบด้วยการเก็บเกี่ยว!");
+                } else {
+                    alert("💡 คำใบ้: ทำตามคำแนะนำด้านบนของแต่ละภารกิจเพื่อผลลัพธ์ที่ดีที่สุด!");
+                }
+            }
+
+            finishGame() {
+                this.stopTimer();
+                sfx.win();
+                this.saveHighScore();
+
+                // Calculate Rank & Accuracy
+                const accuracy = Math.round((this.quizCorrectCount / 10) * 100);
+                const mins = Math.floor(this.timeSeconds / 60).toString().padStart(2, '0');
+                const secs = (this.timeSeconds % 60).toString().padStart(2, '0');
+
+                document.getElementById('resTotalScore').innerText = this.score;
+                document.getElementById('resTotalTime').innerText = `${mins}:${secs}`;
+                document.getElementById('resAccuracy').innerText = `${accuracy}%`;
+
+                // Title Tiers
+                let rankTitle = "🥉 Beginner Farmer";
+                let rankIcon = "🌱";
+
+                if (this.score >= 200) {
+                    rankTitle = "🥇 Plant Master (เซียนปลูกพืช)";
+                    rankIcon = "👑";
+                } else if (this.score >= 120) {
+                    rankTitle = "🥈 Smart Farmer (เกษตรกรปราดเปรื่อง)";
+                    rankIcon = "🌿";
+                }
+
+                document.getElementById('finalRankTitle').innerText = rankTitle;
+                document.getElementById('rankBadgeIcon').innerText = rankIcon;
+
+                // Render Unlocked Badges
+                const badgesContainer = document.getElementById('badgesContainer');
+                badgesContainer.innerHTML = '';
+
+                const badgesList = [
+                    { name: 'นักปลูกมือใหม่', icon: '🌱', unlocked: true },
+                    { name: 'ผู้เชี่ยวชาญการดูแล', icon: '🌿', unlocked: this.score >= 100 },
+                    { name: 'เซียนเก็บเกี่ยว', icon: '🌾', unlocked: this.score >= 150 },
+                    { name: 'Plant Master', icon: '👑', unlocked: this.score >= 200 }
+                ];
+
+                badgesList.forEach(b => {
+                    const bCard = document.createElement('div');
+                    bCard.className = `p-2.5 rounded-xl border flex items-center space-x-2 text-xs font-bold ${b.unlocked ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-slate-100 border-slate-200 text-slate-400 opacity-60'}`;
+                    bCard.innerHTML = `<span class="text-xl">${b.icon}</span> <span>${b.name}</span>`;
+                    badgesContainer.appendChild(bCard);
+                });
+
+                this.showScreen('results');
+                this.triggerConfetti();
+            }
+
+            triggerConfetti() {
+                const canvas = document.getElementById('confettiCanvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+
+                const particles = Array.from({ length: 120 }).map(() => ({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height - canvas.height,
+                    color: ['#22c55e', '#eab308', '#3b82f6', '#ec4899', '#8b5cf6'][Math.floor(Math.random() * 5)],
+                    size: Math.random() * 8 + 4,
+                    speedY: Math.random() * 3 + 2,
+                    speedX: Math.random() * 2 - 1
+                }));
+
+                let frame = 0;
+                function render() {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    particles.forEach(p => {
+                        p.y += p.speedY;
+                        p.x += p.speedX;
+                        ctx.fillStyle = p.color;
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+
+                    if (frame++ < 200) {
+                        requestAnimationFrame(render);
+                    } else {
+                        ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    }
+                }
+                render();
+            }
+
+            copyScore() {
+                const text = `🌱 ฉันเล่นเกม Plant Master ได้คะแนน ${this.score} คะแนน! ลองมาท้าทายความรู้เกษตรกันเลย!`;
+                navigator.clipboard ? navigator.clipboard.writeText(text) : alert(text);
+                alert("คัดลอกข้อความผลคะแนนเรียบร้อยแล้ว!");
+            }
+        }
+
+        // Initialize Game Instance when window loads
+        window.onload = () => {
+            window.game = new PlantMasterGame();
+        };
+    </script>
+</body>
+</html>
